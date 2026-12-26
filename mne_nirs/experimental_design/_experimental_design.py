@@ -187,9 +187,7 @@ def design_matrix_collinearity(design_matrix, vif_threshold=_VIF_THRESHOLD):
         raise ValueError("design_matrix must have at least one column")
     vif = _design_matrix_vif(design_matrix)
     values = vif.to_numpy(dtype=float)
-    tolerance = np.divide(
-        1.0, values, out=np.zeros_like(values), where=values > 0
-    )
+    tolerance = np.divide(1.0, values, out=np.zeros_like(values), where=values > 0)
     metrics = DataFrame(
         {
             "vif": values,
@@ -205,9 +203,7 @@ def design_matrix_collinearity(design_matrix, vif_threshold=_VIF_THRESHOLD):
     varying = norms > 0
     if varying.sum() > 1:
         normalized = centered[:, varying] / norms[varying]
-        metrics.attrs["condition_number"] = float(
-            np.linalg.cond(normalized)
-        )
+        metrics.attrs["condition_number"] = float(np.linalg.cond(normalized))
     else:
         metrics.attrs["condition_number"] = float("nan")
     return metrics

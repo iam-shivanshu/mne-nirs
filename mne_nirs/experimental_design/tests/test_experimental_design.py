@@ -137,9 +137,7 @@ def test_high_pass_helpers():
 def test_design_matrix_collinearity():
     rng = np.random.RandomState(0)
     a = rng.randn(100)
-    design = DataFrame(
-        {"a": a, "a_copy": a.copy(), "b": rng.randn(100)}
-    )
+    design = DataFrame({"a": a, "a_copy": a.copy(), "b": rng.randn(100)})
     with pytest.warns(RuntimeWarning, match="variance inflation"):
         metrics = design_matrix_collinearity(design)
     assert list(metrics.columns) == [
