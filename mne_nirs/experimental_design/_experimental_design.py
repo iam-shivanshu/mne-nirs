@@ -151,6 +151,68 @@ def make_first_level_design_matrix(
     return (dm, vif) if return_vif else dm
 
 
+def design_matrix_collinearity(design_matrix, vif_threshold=_VIF_THRESHOLD):
+    """Summarize collinearity metrics for a design matrix.
+
+    Parameters
+    ----------
+    design_matrix : pandas DataFrame
+        Design matrix, e.g. from
+        :func:`make_first_level_design_matrix`.
+    vif_threshold : float
+        Variance inflation factor above which a regressor is
+        flagged as highly collinear. Default is 5.
+
+    Returns
+    -------
+    metrics : pandas DataFrame
+        One row per regressor, sorted by decreasing ``vif``, with
+        columns ``vif``, ``tolerance`` (``1 / vif``),
+        ``r_squared`` (``1 - tolerance``, the variance explained
+        by the other regressors) and ``high_collinearity``. The
+        condition number of the centered, normalized design
+        matrix is available as
+        ``metrics.attrs["condition_number"]``.
+
+    Notes
+    -----
+    This only *reports* collinearity; it does not mitigate it
+    (e.g. by dropping or orthogonalizing regressors).
+    """
+    from pandas import DataFrame
+
+    if vif_threshold < 1:
+        raise ValueError("vif_threshold must be at least 1")
+    if design_matrix.shape[1] == 0:
+        raise ValueError("design_matrix must have at least one column")
+    vif = _design_matrix_vif(design_matrix)
+    values = vif.to_numpy(dtype=float)
+    tolerance = np.divide(
+        1.0, values, out=np.zeros_like(values), where=values > 0
+    )
+    metrics = DataFrame(
+        {
+            "vif": values,
+            "tolerance": tolerance,
+            "r_squared": np.clip(1.0 - tolerance, 0.0, 1.0),
+            "high_collinearity": values > vif_threshold,
+        },
+        index=vif.index,
+    ).sort_values("vif", ascending=False)
+    data = design_matrix.to_numpy(dtype=float)
+    centered = data - data.mean(axis=0, keepdims=True)
+    norms = np.linalg.norm(centered, axis=0)
+    varying = norms > 0
+    if varying.sum() > 1:
+        normalized = centered[:, varying] / norms[varying]
+        metrics.attrs["condition_number"] = float(
+            np.linalg.cond(normalized)
+        )
+    else:
+        metrics.attrs["condition_number"] = float("nan")
+    return metrics
+
+
 def _design_matrix_vif(design_matrix):
     """Compute the variance inflation factor of each design matrix regressor."""
     from pandas import Series

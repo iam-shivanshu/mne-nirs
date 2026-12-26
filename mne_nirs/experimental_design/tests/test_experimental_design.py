@@ -12,6 +12,7 @@ from numpy.testing import assert_allclose
 
 import mne_nirs
 from mne_nirs.experimental_design import (
+    design_matrix_collinearity,
     drift_high_pass,
     longest_inter_annotation_interval,
     make_first_level_design_matrix,
@@ -131,6 +132,34 @@ def test_high_pass_helpers():
     assert lisi <= 40
     assert drift_high_pass(raw) >= 1 / (40 * 2)
     assert drift_high_pass(raw) <= 1 / (20 * 2)
+
+
+def test_design_matrix_collinearity():
+    rng = np.random.RandomState(0)
+    a = rng.randn(100)
+    design = DataFrame(
+        {"a": a, "a_copy": a.copy(), "b": rng.randn(100)}
+    )
+    with pytest.warns(RuntimeWarning, match="variance inflation"):
+        metrics = design_matrix_collinearity(design)
+    assert list(metrics.columns) == [
+        "vif",
+        "tolerance",
+        "r_squared",
+        "high_collinearity",
+    ]
+    # Sorted by decreasing VIF; duplicated regressors come first
+    assert metrics.index[0] in ("a", "a_copy")
+    assert np.isinf(metrics.loc["a", "vif"])
+    assert metrics.loc["a", "tolerance"] == 0.0
+    assert metrics.loc["a", "r_squared"] == 1.0
+    assert metrics.loc["a", "high_collinearity"]
+    assert not metrics.loc["b", "high_collinearity"]
+    assert metrics.attrs["condition_number"] > 1.0
+    with pytest.raises(ValueError, match="vif_threshold"):
+        design_matrix_collinearity(design, vif_threshold=0.5)
+    with pytest.raises(ValueError, match="at least one column"):
+        design_matrix_collinearity(DataFrame(index=range(3)))
 
 
 def test_design_matrix_vif_statsmodels():
